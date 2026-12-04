@@ -1,12 +1,36 @@
 import 'dart:async';
+import 'dart:io';
 
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weather_app/main.dart';
 import 'package:weather_app/models/weather.dart';
 import 'package:weather_app/providers/weather_providers.dart';
 
+const _fontDirectory = '/tmp/flutter-sdk/bin/cache/artifacts/material_fonts';
+
+Future<ByteData> _fontData(String fileName) async {
+  final bytes = await File('$_fontDirectory/$fileName').readAsBytes();
+  return ByteData.sublistView(bytes);
+}
+
+Future<void> _loadFonts() async {
+  final roboto = FontLoader('Roboto')
+    ..addFont(_fontData('Roboto-Regular.ttf'))
+    ..addFont(_fontData('Roboto-Medium.ttf'))
+    ..addFont(_fontData('Roboto-Bold.ttf'));
+  final materialIcons = FontLoader('MaterialIcons')
+    ..addFont(_fontData('MaterialIcons-Regular.otf'));
+
+  await Future.wait([roboto.load(), materialIcons.load()]);
+}
+
 void main() {
+  setUpAll(_loadFonts);
+
   testWidgets('shows weather for the city that was selected', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -62,6 +86,7 @@ void main() {
     tester,
   ) async {
     final pendingWeather = Completer<Weather>();
+    await tester.binding.setSurfaceSize(const Size(430, 850));
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -70,15 +95,21 @@ void main() {
         child: const WeatherApp(),
       ),
     );
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await expectLater(
+      find.byType(WeatherApp),
+      matchesGoldenFile('screenshots/weather-loading.png'),
+    );
 
     pendingWeather.complete(const Weather(temperature: 22.4, windSpeed: 11.2));
     await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(null);
   });
 
   testWidgets('shows live weather data on screen', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 850));
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -93,5 +124,10 @@ void main() {
 
     expect(find.text('22.4 °C'), findsOneWidget);
     expect(find.text('Wind 11.2 km/h'), findsOneWidget);
+    await expectLater(
+      find.byType(WeatherApp),
+      matchesGoldenFile('screenshots/weather-data.png'),
+    );
+    await tester.binding.setSurfaceSize(null);
   });
 }
